@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kho IPA iOS 9</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 16px; }
+    .container { max-width: 880px; margin: 0 auto; }
+    .search { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; margin: 14px 0 18px; }
+    .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .name { font-weight: 700; word-break: break-word; }
+    .meta { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }
+    .btn { display: block; text-align: center; text-decoration: none; background: #38bdf8; color: #082f49; font-weight: 700; padding: 9px 12px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Kho IPA iOS 9</h1>
+    <input id="search" class="search" type="text" placeholder="Tìm tên file .ipa..." />
+    <div id="list" class="list">
+<!-- IPA_LIST_START -->
+<p style="color:#94a3b8;">Chưa có file .ipa nào trong thư mục ipa/.</p>
+<!-- IPA_LIST_END -->
+    </div>
+  </div>
+  <script>
+    const s = document.getElementById('search');
+    if (s) s.addEventListener('input', () => {
+      const q = s.value.trim().toLowerCase();
+      document.querySelectorAll('#list .card').forEach(c => {
+        c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>
