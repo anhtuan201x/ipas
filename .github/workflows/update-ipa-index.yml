@@ -17,7 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ensure ipa directory, .gitkeep, and index.html
+      - name: Sync ipa folder, .gitkeep, and index.html
         run: |
           python3 - <<'EOF'
           from pathlib import Path
@@ -28,52 +28,58 @@ jobs:
           gitkeep_path = ipa_dir / ".gitkeep"
           index_path = Path("index.html")
 
-          # 1. Tạo thư mục ipa/ và .gitkeep nếu chưa có (thấy .gitkeep rồi thì bỏ qua)
           ipa_dir.mkdir(parents=True, exist_ok=True)
           if not gitkeep_path.exists():
               gitkeep_path.write_text("", encoding="utf-8")
 
-          # 2. Tạo khung index.html mới nếu chưa có file
           start_marker = "<!-- IPA_LIST_START -->"
           end_marker = "<!-- IPA_LIST_END -->"
 
           if not index_path.exists():
-              index_path.write_text(
-                  f"""<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kho IPA iOS 9</title>
-  <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 16px; }}
-    .container {{ max-width: 860px; margin: 0 auto; }}
-    .list {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 16px; }}
-    .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }}
-    .name {{ font-weight: 700; word-break: break-word; }}
-    .meta {{ color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }}
-    .btn {{ display: block; text-align: center; text-decoration: none; background: #38bdf8; color: #082f49; font-weight: 700; padding: 9px 12px; border-radius: 8px; }}
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>Kho IPA iOS 9</h1>
-    <div id="list" class="list">
-{start_marker}
-{end_marker}
-    </div>
-  </div>
-</body>
-</html>
-""",
-                  encoding="utf-8"
-              )
+              lines = [
+                  "<!DOCTYPE html>",
+                  "<html lang=\"vi\">",
+                  "<head>",
+                  "  <meta charset=\"UTF-8\" />",
+                  "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />",
+                  "  <title>Kho IPA iOS 9</title>",
+                  "  <style>",
+                  "    body { font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 16px; }",
+                  "    .container { max-width: 880px; margin: 0 auto; }",
+                  "    .search { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; margin: 14px 0 18px; }",
+                  "    .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }",
+                  "    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }",
+                  "    .name { font-weight: 700; word-break: break-word; }",
+                  "    .meta { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }",
+                  "    .btn { display: block; text-align: center; text-decoration: none; background: #38bdf8; color: #082f49; font-weight: 700; padding: 9px 12px; border-radius: 8px; }",
+                  "  </style>",
+                  "</head>",
+                  "<body>",
+                  "  <div class=\"container\">",
+                  "    <h1>Kho IPA iOS 9</h1>",
+                  "    <input id=\"search\" class=\"search\" type=\"text\" placeholder=\"Tìm tên file .ipa...\" />",
+                  "    <div id=\"list\" class=\"list\">",
+                  start_marker,
+                  end_marker,
+                  "    </div>",
+                  "  </div>",
+                  "  <script>",
+                  "    const s = document.getElementById('search');",
+                  "    if (s) s.addEventListener('input', () => {",
+                  "      const q = s.value.trim().toLowerCase();",
+                  "      document.querySelectorAll('#list .card').forEach(c => {",
+                  "        c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';",
+                  "      });",
+                  "    });",
+                  "  </script>",
+                  "</body>",
+                  "</html>",
+              ]
+              index_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-          # 3. Đọc và cập nhật danh sách .ipa bên trong index.html
           content = index_path.read_text(encoding="utf-8")
           if start_marker not in content or end_marker not in content:
-              # Nếu index.html đã có sẵn nhưng chưa có marker thì chèn vào trước </body>
-              marker_block = f'<div id="list" class="list">\n{start_marker}\n{end_marker}\n</div>'
+              marker_block = f"<div id=\"list\" class=\"list\">\n{start_marker}\n{end_marker}\n</div>"
               if "</body>" in content:
                   content = content.replace("</body>", f"{marker_block}\n</body>", 1)
               else:
@@ -85,7 +91,7 @@ jobs:
           )
 
           if not ipa_files:
-              cards_html = '<p style="color:#94a3b8;">Chưa có file .ipa nào trong thư mục ipa/.</p>'
+              cards_html = "<p style=\"color:#94a3b8;\">Chưa có file .ipa nào trong thư mục ipa/.</p>"
           else:
               cards = []
               for p in ipa_files:
@@ -94,13 +100,13 @@ jobs:
                   raw_name = html.escape(p.name)
                   encoded_url = "./ipa/" + urllib.parse.quote(p.name)
                   cards.append(
-                      f'<article class="card">'
-                      f'<div>'
-                      f'<div class="name">{display_name}</div>'
-                      f'<div class="meta">{raw_name} · {size_mb} MB</div>'
-                      f'</div>'
-                      f'<a class="btn" href="{encoded_url}" download>Tải trực tiếp</a>'
-                      f'</article>'
+                      f"<article class=\"card\">"
+                      f"<div>"
+                      f"<div class=\"name\">{display_name}</div>"
+                      f"<div class=\"meta\">{raw_name} · {size_mb} MB</div>"
+                      f"</div>"
+                      f"<a class=\"btn\" href=\"{encoded_url}\" download>Tải trực tiếp</a>"
+                      f"</article>"
                   )
               cards_html = "\n".join(cards)
 
