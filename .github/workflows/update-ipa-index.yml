@@ -1,0 +1,79 @@
+name: Auto Update IPA Index
+
+on:
+  push:
+    paths:
+      - "ipa/*.ipa"
+      - ".github/workflows/update-ipa-index.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-index:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate IPA cards into index.html
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import html
+          import urllib.parse
+
+          ipa_dir = Path("ipa")
+          index_path = Path("index.html")
+
+          start_marker = "<!-- IPA_LIST_START -->"
+          end_marker = "<!-- IPA_LIST_END -->"
+
+          content = index_path.read_text(encoding="utf-8")
+          if start_marker not in content or end_marker not in content:
+              raise RuntimeError("Missing IPA_LIST_START or IPA_LIST_END markers in index.html")
+
+          ipa_files = sorted(
+              [p for p in ipa_dir.glob("*.ipa") if p.is_file()],
+              key=lambda p: p.name.lower()
+          )
+
+          if not ipa_files:
+              cards_html = '<p style="color:#94a3b8;">Chưa có file .ipa nào trong thư mục ipa/.</p>'
+          else:
+              cards = []
+              for p in ipa_files:
+                  size_mb = round(p.stat().st_size / (1024 * 1024), 1)
+                  display_name = html.escape(p.stem.replace("-", " ").replace("_", " "))
+                  raw_name = html.escape(p.name)
+                  encoded_url = "./ipa/" + urllib.parse.quote(p.name)
+                  cards.append(
+                      f'<article class="card">'
+                      f'<div>'
+                      f'<div class="name">{display_name}</div>'
+                      f'<div class="meta">{raw_name} · {size_mb} MB</div>'
+                      f'</div>'
+                      f'<a class="btn" href="{encoded_url}" download>Tải trực tiếp</a>'
+                      f'</article>'
+                  )
+              cards_html = "\n".join(cards)
+
+          before, rest = content.split(start_marker, 1)
+          _, after = rest.split(end_marker, 1)
+
+          new_content = f"{before}{start_marker}\n{cards_html}\n{end_marker}{after}"
+          index_path.write_text(new_content, encoding="utf-8")
+          EOF
+
+      - name: Commit and push updated index.html
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          if git diff --staged --quiet; then
+            echo "No changes to index.html"
+          else
+            git commit -m "chore: auto-update IPA list in index.html"
+            git push
+          fi
