@@ -3,7 +3,7 @@ name: Auto Update IPA Index
 on:
   push:
     paths:
-      - "ipa/*.ipa"
+      - "ipa/**"
       - ".github/workflows/update-ipa-index.yml"
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate IPA cards into index.html
+      - name: Ensure ipa directory, .gitkeep, and index.html
         run: |
           python3 - <<'EOF'
           from pathlib import Path
@@ -25,14 +25,59 @@ jobs:
           import urllib.parse
 
           ipa_dir = Path("ipa")
+          gitkeep_path = ipa_dir / ".gitkeep"
           index_path = Path("index.html")
 
+          # 1. Tạo thư mục ipa/ và .gitkeep nếu chưa có (thấy .gitkeep rồi thì bỏ qua)
+          ipa_dir.mkdir(parents=True, exist_ok=True)
+          if not gitkeep_path.exists():
+              gitkeep_path.write_text("", encoding="utf-8")
+
+          # 2. Tạo khung index.html mới nếu chưa có file
           start_marker = "<!-- IPA_LIST_START -->"
           end_marker = "<!-- IPA_LIST_END -->"
 
+          if not index_path.exists():
+              index_path.write_text(
+                  f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kho IPA iOS 9</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 16px; }}
+    .container {{ max-width: 860px; margin: 0 auto; }}
+    .list {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 16px; }}
+    .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }}
+    .name {{ font-weight: 700; word-break: break-word; }}
+    .meta {{ color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }}
+    .btn {{ display: block; text-align: center; text-decoration: none; background: #38bdf8; color: #082f49; font-weight: 700; padding: 9px 12px; border-radius: 8px; }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Kho IPA iOS 9</h1>
+    <div id="list" class="list">
+{start_marker}
+{end_marker}
+    </div>
+  </div>
+</body>
+</html>
+""",
+                  encoding="utf-8"
+              )
+
+          # 3. Đọc và cập nhật danh sách .ipa bên trong index.html
           content = index_path.read_text(encoding="utf-8")
           if start_marker not in content or end_marker not in content:
-              raise RuntimeError("Missing IPA_LIST_START or IPA_LIST_END markers in index.html")
+              # Nếu index.html đã có sẵn nhưng chưa có marker thì chèn vào trước </body>
+              marker_block = f'<div id="list" class="list">\n{start_marker}\n{end_marker}\n</div>'
+              if "</body>" in content:
+                  content = content.replace("</body>", f"{marker_block}\n</body>", 1)
+              else:
+                  content += f"\n{marker_block}\n"
 
           ipa_files = sorted(
               [p for p in ipa_dir.glob("*.ipa") if p.is_file()],
@@ -66,14 +111,14 @@ jobs:
           index_path.write_text(new_content, encoding="utf-8")
           EOF
 
-      - name: Commit and push updated index.html
+      - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html
+          git add ipa/.gitkeep index.html
           if git diff --staged --quiet; then
-            echo "No changes to index.html"
+            echo "No changes to commit"
           else
-            git commit -m "chore: auto-update IPA list in index.html"
+            git commit -m "chore: sync ipa folder, .gitkeep, and index.html"
             git push
           fi
