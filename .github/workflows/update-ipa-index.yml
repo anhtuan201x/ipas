@@ -17,20 +17,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sync ipa folder, .gitkeep, and index.html
+      - name: Sync ipa folder, manifests, and index.html
         run: |
           python3 - <<'EOF'
           from pathlib import Path
           import html
+          import os
+          import plistlib
           import urllib.parse
+          import zipfile
 
           ipa_dir = Path("ipa")
+          manifests_dir = Path("manifests")
           gitkeep_path = ipa_dir / ".gitkeep"
           index_path = Path("index.html")
 
           ipa_dir.mkdir(parents=True, exist_ok=True)
+          manifests_dir.mkdir(parents=True, exist_ok=True)
           if not gitkeep_path.exists():
               gitkeep_path.write_text("", encoding="utf-8")
+
+          repo_slug = os.environ.get("GITHUB_REPOSITORY", "owner/repo")
+          owner, repo = repo_slug.split("/", 1)
+          base_https = f"https://{owner}.github.io/{repo}"
+
+          def extract_app_info(ipa_file: Path, fallback_title: str) -> dict:
+              info = {
+                  "bundle_id": f"com.ios9.{ipa_file.stem.lower()}",
+                  "version": "1.0",
+                  "title": fallback_title,
+              }
+              try:
+                  with zipfile.ZipFile(ipa_file, "r") as zf:
+                      plist_candidates = [
+                          n for n in zf.namelist()
+                          if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2
+                      ]
+                      if plist_candidates:
+                          data = plistlib.loads(zf.read(plist_candidates[0]))
+                          bundle_id = data.get("CFBundleIdentifier")
+                          version = data.get("CFBundleShortVersionString") or data.get("CFBundleVersion")
+                          title = data.get("CFBundleDisplayName") or data.get("CFBundleName")
+                          if bundle_id:
+                              info["bundle_id"] = str(bundle_id)
+                          if version:
+                              info["version"] = str(version)
+                          if title:
+                              info["title"] = str(title)
+              except Exception:
+                  pass
+              return info
 
           start_marker = "<!-- IPA_LIST_START -->"
           end_marker = "<!-- IPA_LIST_END -->"
@@ -57,7 +93,7 @@ jobs:
                   "<body>",
                   "  <div class=\"container\">",
                   "    <h1>Kho IPA iOS 9</h1>",
-                  "    <input id=\"search\" class=\"search\" type=\"text\" placeholder=\"Tìm tên file .ipa...\" />",
+                  "    <input id=\"search\" class=\"search\" type=\"text\" placeholder=\"Tìm tên app hoặc file .ipa...\" />",
                   "    <div id=\"list\" class=\"list\">",
                   start_marker,
                   end_marker,
@@ -95,17 +131,46 @@ jobs:
           else:
               cards = []
               for p in ipa_files:
+                  fallback_name = p.stem.replace("-", " ").replace("_", " ")
+                  info = extract_app_info(p, fallback_name)
                   size_mb = round(p.stat().st_size / (1024 * 1024), 1)
-                  display_name = html.escape(p.stem.replace("-", " ").replace("_", " "))
-                  raw_name = html.escape(p.name)
-                  encoded_url = "./ipa/" + urllib.parse.quote(p.name)
+
+                  ipa_url = f"{base_https}/ipa/{urllib.parse.quote(p.name)}"
+                  plist_filename = f"{p.stem}.plist"
+                  plist_path = manifests_dir / plist_filename
+                  plist_url = f"{base_https}/manifests/{urllib.parse.quote(plist_filename)}"
+
+                  manifest_obj = {
+                      "items": [
+                          {
+                              "assets": [
+                                  {
+                                      "kind": "software-package",
+                                      "url": ipa_url,
+                                  }
+                              ],
+                              "metadata": {
+                                  "bundle-identifier": info["bundle_id"],
+                                  "bundle-version": info["version"],
+                                  "kind": "software",
+                                  "title": info["title"],
+                              },
+                          }
+                      ]
+                  }
+                  plist_path.write_bytes(plistlib.dumps(manifest_obj))
+
+                  ota_href = "itms-services://?action=download-manifest&url=" + urllib.parse.quote(plist_url, safe="")
+                  display_title = html.escape(info["title"])
+                  meta_line = html.escape(f"{info['bundle_id']} · v{info['version']} · {size_mb} MB")
+
                   cards.append(
                       f"<article class=\"card\">"
                       f"<div>"
-                      f"<div class=\"name\">{display_name}</div>"
-                      f"<div class=\"meta\">{raw_name} · {size_mb} MB</div>"
+                      f"<div class=\"name\">{display_title}</div>"
+                      f"<div class=\"meta\">{meta_line}</div>"
                       f"</div>"
-                      f"<a class=\"btn\" href=\"{encoded_url}\" download>Tải trực tiếp</a>"
+                      f"<a class=\"btn\" href=\"{html.escape(ota_href)}\">Tải trực tiếp</a>"
                       f"</article>"
                   )
               cards_html = "\n".join(cards)
@@ -121,10 +186,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ipa/.gitkeep index.html
+          git add ipa/.gitkeep manifests index.html
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "chore: sync ipa folder, .gitkeep, and index.html"
+            git commit -m "chore: generate manifests from Info.plist and update index.html"
             git push
           fi
